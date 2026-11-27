@@ -1,20 +1,15 @@
-"""Part 3 - Administrative web application (Flask + SQLAlchemy Core, PostgreSQL).
+"""Part 3: Flask web application (SQLAlchemy Core, PostgreSQL).
 
-Run locally:
-    export DATABASE_URL=postgresql+psycopg2://postgres:postgres@localhost:5432/confdb
-    flask --app app run            # or: gunicorn app:app
+Run with: python app.py (set DATABASE_URL first). If the database is empty, the
+schema, seed data and view are created on first start.
 
-On first start, if the tables do not exist yet, the schema, seed data and view
-are created automatically. To restore the initial seed dataset run: python setup_db.py
+CRUD: users, papers (authors, keywords, versions), reviews, sessions.
+Conferences and tracks are read-only.
 
-Web CRUD: users, papers (with authorship, keywords, versions), reviews, sessions.
-Conferences and tracks are read-only (loaded by the seed script).
-
-Required application checks (see README):
-  1. Self-review prevention  -> save_review(), author_add()
-  2. Session-assignment check -> check_session_assignment(), used when saving a
-     paper (status / track / session) and when changing a session's conference
-     (save_session).
+Required checks:
+1. No self-reviews: save_review() and author_add()
+2. Session assignments: check_session_assignment() when a paper is saved,
+   and save_session() when a session changes conference
 """
 import datetime
 import os
@@ -36,7 +31,6 @@ class ValidationError(Exception):
     """Raised by application-level checks; the surrounding transaction rolls back."""
 
 
-# --------------------------------------------------------------------------- db helpers
 def rows(sql, **params):
     with engine.connect() as conn:
         return conn.execute(text(sql), params).mappings().all()
@@ -104,7 +98,6 @@ def report_error(e):
     flash(str(e) if isinstance(e, ValidationError) else db_error_message(e), "error")
 
 
-# --------------------------------------------------------------------------- form helpers
 def f_str(name, label=None, required=False):
     v = (request.form.get(name) or "").strip()
     if required and not v:
@@ -193,8 +186,8 @@ def track_options():
 def session_options():
     return [(r["session_id"], f'{r["acronym"]} / #{r["session_id"]} {r["title"]} ({r["session_date"]})')
             for r in rows("""SELECT s.session_id, s.title, s.session_date, c.acronym FROM session s
-                             JOIN conference c ON c.conference_id = s.conference_id
-                             ORDER BY c.conference_id, s.session_date, s.start_time""")]
+                JOIN conference c ON c.conference_id = s.conference_id
+                ORDER BY c.conference_id, s.session_date, s.start_time""")]
 
 
 def paper_options():
@@ -202,7 +195,6 @@ def paper_options():
             for r in rows("SELECT paper_id, title, status FROM paper ORDER BY paper_id")]
 
 
-# --------------------------------------------------------------------------- application checks
 def check_session_assignment(conn, status, track_id, session_id):
     """Required check 2: a scheduled paper must be accepted, and its track and
     session must belong to the same conference."""
@@ -241,7 +233,6 @@ def check_in_pool(conn, conference_id, reviewer_id, role):
         raise ValidationError(f"The {role} must belong to the reviewer pool of conference {conference_id}.")
 
 
-# --------------------------------------------------------------------------- dashboard
 TABLES = ["app_user", "author", "author_research_area", "reviewer", "reviewer_expertise",
           "conference", "conference_host_institution", "reviewer_pool", "track", "session",
           "paper", "paper_keyword", "authorship", "paper_version", "review"]
@@ -253,7 +244,6 @@ def index():
     return render_template("index.html", counts=rows(sql))
 
 
-# --------------------------------------------------------------------------- users
 def user_fields():
     return [
         F("name", "Name", required=True), F("surname", "Surname", required=True),
@@ -272,14 +262,14 @@ def user_fields():
 def users():
     data = rows("""
         SELECT u.user_id, u.name || ' ' || u.surname AS full_name, u.email, u.affiliation, u.country,
-               u.contact_phone,
-               CONCAT_WS(', ', CASE WHEN a.user_id IS NOT NULL THEN 'author' END,
-                               CASE WHEN r.user_id IS NOT NULL THEN 'reviewer' END) AS roles,
-               (SELECT string_agg(research_area, '; ' ORDER BY research_area)
-                FROM author_research_area x WHERE x.author_id = u.user_id) AS research_areas,
-               (SELECT string_agg(expertise_area, '; ' ORDER BY expertise_area)
-                FROM reviewer_expertise x WHERE x.reviewer_id = u.user_id) AS expertise,
-               r.years_experience
+        u.contact_phone,
+        CONCAT_WS(', ', CASE WHEN a.user_id IS NOT NULL THEN 'author' END,
+        CASE WHEN r.user_id IS NOT NULL THEN 'reviewer' END) AS roles,
+        (SELECT string_agg(research_area, '; ' ORDER BY research_area)
+        FROM author_research_area x WHERE x.author_id = u.user_id) AS research_areas,
+        (SELECT string_agg(expertise_area, '; ' ORDER BY expertise_area)
+        FROM reviewer_expertise x WHERE x.reviewer_id = u.user_id) AS expertise,
+        r.years_experience
         FROM app_user u
         LEFT JOIN author a ON a.user_id = u.user_id
         LEFT JOIN reviewer r ON r.user_id = u.user_id
@@ -294,9 +284,9 @@ def users():
 
 def load_user_values(uid):
     u = first("""SELECT u.*, a.user_id IS NOT NULL AS is_author, a.orcid,
-                        r.user_id IS NOT NULL AS is_reviewer, r.years_experience
-                 FROM app_user u LEFT JOIN author a ON a.user_id = u.user_id
-                 LEFT JOIN reviewer r ON r.user_id = u.user_id WHERE u.user_id = :id""", id=uid)
+        r.user_id IS NOT NULL AS is_reviewer, r.years_experience
+        FROM app_user u LEFT JOIN author a ON a.user_id = u.user_id
+        LEFT JOIN reviewer r ON r.user_id = u.user_id WHERE u.user_id = :id""", id=uid)
     if u is None:
         return None
     v = dict(u)
@@ -333,11 +323,11 @@ def save_user(uid=None):
         else:
             conn.execute(text("""
                 UPDATE app_user SET name = :name, surname = :surname, email = :email,
-                       affiliation = :affiliation, country = :country, contact_phone = :contact_phone
+                affiliation = :affiliation, country = :country, contact_phone = :contact_phone
                 WHERE user_id = :id"""), {**p, "id": uid})
         if is_author:
             conn.execute(text("""INSERT INTO author (user_id, orcid) VALUES (:id, :orcid)
-                                 ON CONFLICT (user_id) DO UPDATE SET orcid = EXCLUDED.orcid"""),
+                ON CONFLICT (user_id) DO UPDATE SET orcid = EXCLUDED.orcid"""),
                          {"id": uid, "orcid": orcid})
             conn.execute(text("DELETE FROM author_research_area WHERE author_id = :id"), {"id": uid})
             for a in areas:
@@ -346,7 +336,7 @@ def save_user(uid=None):
             conn.execute(text("DELETE FROM author WHERE user_id = :id"), {"id": uid})
         if is_reviewer:
             conn.execute(text("""INSERT INTO reviewer (user_id, years_experience) VALUES (:id, :y)
-                                 ON CONFLICT (user_id) DO UPDATE SET years_experience = EXCLUDED.years_experience"""),
+                ON CONFLICT (user_id) DO UPDATE SET years_experience = EXCLUDED.years_experience"""),
                          {"id": uid, "y": years})
             conn.execute(text("DELETE FROM reviewer_expertise WHERE reviewer_id = :id"), {"id": uid})
             for x in expertise:
@@ -399,19 +389,16 @@ def user_delete(uid):
     return redirect(url_for("users"))
 
 
-# --------------------------------------------------------------------------- conferences and tracks (read-only)
-# Conferences, tracks, reviewer pools, host institutions and area labels are loaded by the
-# seed script (sql/seed.sql). The web app only lists them and uses them in selection lists.
 @app.route("/conferences")
 def conferences():
     data = rows("""
         SELECT c.conference_id, c.acronym, c.name, c.city, c.country, c.start_date, c.end_date,
-               c.paper_deadline, c.review_deadline,
-               (SELECT string_agg(institution_name, '; ' ORDER BY institution_name)
-                FROM conference_host_institution h WHERE h.conference_id = c.conference_id) AS hosts,
-               (SELECT string_agg(u.name || ' ' || u.surname, '; ' ORDER BY u.surname)
-                FROM reviewer_pool rp JOIN app_user u ON u.user_id = rp.reviewer_id
-                WHERE rp.conference_id = c.conference_id) AS reviewer_pool
+        c.paper_deadline, c.review_deadline,
+        (SELECT string_agg(institution_name, '; ' ORDER BY institution_name)
+        FROM conference_host_institution h WHERE h.conference_id = c.conference_id) AS hosts,
+        (SELECT string_agg(u.name || ' ' || u.surname, '; ' ORDER BY u.surname)
+        FROM reviewer_pool rp JOIN app_user u ON u.user_id = rp.reviewer_id
+        WHERE rp.conference_id = c.conference_id) AS reviewer_pool
         FROM conference c ORDER BY c.conference_id""")
     cols = [("conference_id", "ID"), ("acronym", "Acronym"), ("name", "Name"), ("city", "City"),
             ("country", "Country"), ("start_date", "Start"), ("end_date", "End"),
@@ -424,8 +411,8 @@ def conferences():
 def tracks():
     data = rows("""
         SELECT t.track_id, c.acronym, t.name, t.research_area,
-               u.name || ' ' || u.surname AS coordinator,
-               (SELECT COUNT(*) FROM paper p WHERE p.track_id = t.track_id) AS papers
+        u.name || ' ' || u.surname AS coordinator,
+        (SELECT COUNT(*) FROM paper p WHERE p.track_id = t.track_id) AS papers
         FROM track t JOIN conference c ON c.conference_id = t.conference_id
         JOIN app_user u ON u.user_id = t.coordinator_id ORDER BY t.track_id""")
     cols = [("track_id", "ID"), ("acronym", "Conference"), ("name", "Name"),
@@ -433,7 +420,6 @@ def tracks():
     return render_template("list.html", title="Tracks (read-only)", columns=cols, rows=data)
 
 
-# --------------------------------------------------------------------------- sessions
 def session_fields():
     return [
         F("conference_id", "Conference", "select", True, conference_options()),
@@ -449,9 +435,9 @@ def session_fields():
 def sessions():
     data = rows("""
         SELECT s.session_id, c.acronym, s.title, s.session_date, s.start_time, s.end_time, s.room,
-               u.name || ' ' || u.surname AS chair,
-               (SELECT string_agg('#' || p.paper_id, ', ' ORDER BY p.paper_id)
-                FROM paper p WHERE p.session_id = s.session_id) AS papers
+        u.name || ' ' || u.surname AS chair,
+        (SELECT string_agg('#' || p.paper_id, ', ' ORDER BY p.paper_id)
+        FROM paper p WHERE p.session_id = s.session_id) AS papers
         FROM session s JOIN conference c ON c.conference_id = s.conference_id
         JOIN app_user u ON u.user_id = s.chair_id
         ORDER BY c.conference_id, s.session_date, s.start_time""")
@@ -474,9 +460,9 @@ def save_session(sid=None):
         check_in_pool(conn, p["conference_id"], p["chair_id"], "chair")
         if sid is None:
             conn.execute(text("""INSERT INTO session (conference_id, title, session_date, start_time, end_time,
-                                                      room, chair_id)
-                                 VALUES (:conference_id, :title, :session_date, :start_time, :end_time,
-                                         :room, :chair_id)"""), p)
+                room, chair_id)
+                VALUES (:conference_id, :title, :session_date, :start_time, :end_time,
+                :room, :chair_id)"""), p)
         else:
             # Check 2: changing the session's conference must not break assignments
             bad = [r[0] for r in conn.execute(text("""
@@ -488,8 +474,8 @@ def save_session(sid=None):
                     f"Cannot move this session to conference {p['conference_id']}: assigned paper(s) {bad} "
                     "belong to tracks of another conference. Unassign them first.")
             conn.execute(text("""UPDATE session SET conference_id = :conference_id, title = :title,
-                                 session_date = :session_date, start_time = :start_time, end_time = :end_time,
-                                 room = :room, chair_id = :chair_id WHERE session_id = :id"""), {**p, "id": sid})
+                session_date = :session_date, start_time = :start_time, end_time = :end_time,
+                room = :room, chair_id = :chair_id WHERE session_id = :id"""), {**p, "id": sid})
 
 
 @app.route("/sessions/new", methods=["GET", "POST"])
@@ -537,7 +523,6 @@ def session_delete(sid):
     return redirect(url_for("sessions"))
 
 
-# --------------------------------------------------------------------------- papers
 def paper_fields(new):
     fields = [
         F("track_id", "Track", "select", True, track_options()),
@@ -562,9 +547,9 @@ def paper_fields(new):
 def papers():
     data = rows("""
         SELECT p.paper_id, p.title, p.status, c.acronym, t.name AS track, p.session_id,
-               u.name || ' ' || u.surname AS corresponding_author,
-               (SELECT MAX(version_no) FROM paper_version v WHERE v.paper_id = p.paper_id) AS current_version,
-               (SELECT COUNT(*) FROM review r WHERE r.paper_id = p.paper_id) AS reviews
+        u.name || ' ' || u.surname AS corresponding_author,
+        (SELECT MAX(version_no) FROM paper_version v WHERE v.paper_id = p.paper_id) AS current_version,
+        (SELECT COUNT(*) FROM review r WHERE r.paper_id = p.paper_id) AS reviews
         FROM paper p JOIN track t ON t.track_id = p.track_id
         JOIN conference c ON c.conference_id = t.conference_id
         LEFT JOIN authorship a ON a.paper_id = p.paper_id AND a.is_corresponding
@@ -601,9 +586,9 @@ def paper_new():
                 for k in keywords:
                     conn.execute(text("INSERT INTO paper_keyword VALUES (:p, :k)"), {"p": pid, "k": k})
                 conn.execute(text("""INSERT INTO authorship (paper_id, author_id, author_position, is_corresponding)
-                                     VALUES (:p, :a, 1, TRUE)"""), {"p": pid, "a": author_id})
+                    VALUES (:p, :a, 1, TRUE)"""), {"p": pid, "a": author_id})
                 conn.execute(text("""INSERT INTO paper_version (paper_id, version_no, file_location, uploaded_at, note)
-                                     VALUES (:p, 1, :f, LOCALTIMESTAMP(0), :n)"""),
+                    VALUES (:p, 1, :f, LOCALTIMESTAMP(0), :n)"""),
                              {"p": pid, "f": file_location, "n": f_str("note")})
             flash(f"Paper #{pid} created with its first author and version 1.", "success")
             return redirect(url_for("paper_detail", id=pid))
@@ -633,7 +618,7 @@ def paper_edit(id):
                 check_session_assignment(conn, p["status"], p["track_id"], p["session_id"])
                 conn.execute(text("""
                     UPDATE paper SET track_id = :track_id, title = :title, abstract = :abstract,
-                           submission_date = :submission_date, status = :status, session_id = :session_id
+                    submission_date = :submission_date, status = :status, session_id = :session_id
                     WHERE paper_id = :id"""), p)
                 conn.execute(text("DELETE FROM paper_keyword WHERE paper_id = :id"), {"id": id})
                 for k in keywords:
@@ -675,15 +660,15 @@ def paper_detail(id):
         flash("Paper not found.", "error")
         return redirect(url_for("papers"))
     authors = rows("""SELECT a.author_id, a.author_position, a.is_corresponding,
-                             u.name || ' ' || u.surname AS full_name, u.email
-                      FROM authorship a JOIN app_user u ON u.user_id = a.author_id
-                      WHERE a.paper_id = :id ORDER BY a.author_position""", id=id)
+        u.name || ' ' || u.surname AS full_name, u.email
+        FROM authorship a JOIN app_user u ON u.user_id = a.author_id
+        WHERE a.paper_id = :id ORDER BY a.author_position""", id=id)
     versions = rows("""SELECT version_no, file_location, uploaded_at, note FROM paper_version
-                       WHERE paper_id = :id ORDER BY version_no DESC""", id=id)
+        WHERE paper_id = :id ORDER BY version_no DESC""", id=id)
     reviews = rows("""SELECT r.review_id, u.name || ' ' || u.surname AS reviewer, r.overall_score,
-                             r.recommendation, r.submitted_on
-                      FROM review r JOIN app_user u ON u.user_id = r.reviewer_id
-                      WHERE r.paper_id = :id ORDER BY r.review_id""", id=id)
+        r.recommendation, r.submitted_on
+        FROM review r JOIN app_user u ON u.user_id = r.reviewer_id
+        WHERE r.paper_id = :id ORDER BY r.review_id""", id=id)
     keywords = [r["keyword"] for r in rows(
         "SELECT keyword FROM paper_keyword WHERE paper_id = :id ORDER BY keyword", id=id)]
     next_pos = max([a["author_position"] for a in authors], default=0) + 1
@@ -694,7 +679,6 @@ def paper_detail(id):
                            now=datetime.datetime.now().strftime("%Y-%m-%dT%H:%M"))
 
 
-# ---- authorship (changing a paper's authors re-runs the self-review check)
 @app.post("/papers/<int:id>/authors/add")
 def author_add(id):
     try:
@@ -711,7 +695,7 @@ def author_add(id):
             if corresponding:
                 conn.execute(text("UPDATE authorship SET is_corresponding = FALSE WHERE paper_id = :p"), {"p": id})
             conn.execute(text("""INSERT INTO authorship (paper_id, author_id, author_position, is_corresponding)
-                                 VALUES (:p, :a, :pos, :c)"""),
+                VALUES (:p, :a, :pos, :c)"""),
                          {"p": id, "a": author_id, "pos": position, "c": corresponding})
         flash("Author added.", "success")
     except (ValidationError, DBAPIError) as e:
@@ -765,7 +749,6 @@ def author_remove(id, aid):
     return redirect(url_for("paper_detail", id=id))
 
 
-# ---- versions
 @app.post("/papers/<int:id>/versions/add")
 def version_add(id):
     try:
@@ -774,7 +757,7 @@ def version_add(id):
              "u": f_str("uploaded_at", "Upload date and time", True), "n": f_str("note")}
         with engine.begin() as conn:
             conn.execute(text("""INSERT INTO paper_version (paper_id, version_no, file_location, uploaded_at, note)
-                                 VALUES (:p, :v, :f, :u, :n)"""), p)
+                VALUES (:p, :v, :f, :u, :n)"""), p)
         flash(f"Version {p['v']} added.", "success")
     except (ValidationError, DBAPIError) as e:
         report_error(e)
@@ -798,7 +781,7 @@ def version_edit(id, v):
                  "u": f_str("uploaded_at", "Upload date and time", True), "n": f_str("note")}
             with engine.begin() as conn:
                 n = conn.execute(text("""UPDATE paper_version SET file_location = :f, uploaded_at = :u, note = :n
-                                         WHERE paper_id = :p AND version_no = :v"""), p).rowcount
+                    WHERE paper_id = :p AND version_no = :v"""), p).rowcount
                 if n == 0:
                     raise ValidationError("This version does not exist.")
             flash(f"Version {v} updated.", "success")
@@ -829,7 +812,6 @@ def version_delete(id, v):
     return redirect(url_for("paper_detail", id=id))
 
 
-# --------------------------------------------------------------------------- reviews
 def review_fields():
     return [
         F("paper_id", "Paper", "select", True, paper_options()),
@@ -847,7 +829,7 @@ def review_fields():
 def reviews():
     data = rows("""
         SELECT r.review_id, r.paper_id, p.title, u.name || ' ' || u.surname AS reviewer,
-               r.overall_score, r.recommendation, r.submitted_on
+        r.overall_score, r.recommendation, r.submitted_on
         FROM review r JOIN paper p ON p.paper_id = r.paper_id
         JOIN app_user u ON u.user_id = r.reviewer_id ORDER BY r.review_id""")
     cols = [("review_id", "ID"), ("paper_id", "Paper"), ("title", "Title"), ("reviewer", "Reviewer"),
@@ -865,18 +847,18 @@ def save_review(rid=None):
          "confidential_comments": f_str("confidential_comments"),
          "submitted_on": f_str("submitted_on", "Review submission date", True)}
     with engine.begin() as conn:
-        check_not_self_review(conn, p["paper_id"], p["reviewer_id"])     # required check 1
+        check_not_self_review(conn, p["paper_id"], p["reviewer_id"])  # required check 1
         if rid is None:
             conn.execute(text("""
                 INSERT INTO review (paper_id, reviewer_id, overall_score, recommendation, comments_for_authors,
-                                    confidential_comments, submitted_on)
+                confidential_comments, submitted_on)
                 VALUES (:paper_id, :reviewer_id, :overall_score, :recommendation, :comments_for_authors,
-                        :confidential_comments, :submitted_on)"""), p)
+                :confidential_comments, :submitted_on)"""), p)
         else:
             conn.execute(text("""
                 UPDATE review SET paper_id = :paper_id, reviewer_id = :reviewer_id, overall_score = :overall_score,
-                       recommendation = :recommendation, comments_for_authors = :comments_for_authors,
-                       confidential_comments = :confidential_comments, submitted_on = :submitted_on
+                recommendation = :recommendation, comments_for_authors = :comments_for_authors,
+                confidential_comments = :confidential_comments, submitted_on = :submitted_on
                 WHERE review_id = :id"""), {**p, "id": rid})
 
 

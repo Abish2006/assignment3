@@ -1,9 +1,7 @@
--- Verifies that the sample data satisfies every Assignment 1 business rule.
--- Every violation count must be 0.
 SELECT 'user is neither author nor reviewer' AS rule, COUNT(*) AS violations
 FROM app_user u
 WHERE NOT EXISTS (SELECT 1 FROM author a WHERE a.user_id = u.user_id)
-  AND NOT EXISTS (SELECT 1 FROM reviewer r WHERE r.user_id = u.user_id)
+    AND NOT EXISTS (SELECT 1 FROM reviewer r WHERE r.user_id = u.user_id)
 UNION ALL
 SELECT 'author without research area', COUNT(*) FROM author a
 WHERE NOT EXISTS (SELECT 1 FROM author_research_area x WHERE x.author_id = a.user_id)

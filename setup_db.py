@@ -1,6 +1,6 @@
 """Create the schema, load the seed data and create the view.
 
-Usage:   python setup_db.py
+Usage: python setup_db.py
 Running it again restores the initial dataset (all tables are dropped first).
 """
 from sqlalchemy import text

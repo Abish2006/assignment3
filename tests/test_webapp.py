@@ -1,7 +1,7 @@
 """Smoke tests for the web application and its required application checks.
 
 Runs against the database in DATABASE_URL and RESETS it to the seed data.
-Usage:  python tests/test_webapp.py
+Usage: python tests/test_webapp.py
 """
 import os
 import sys
@@ -28,7 +28,7 @@ def check(name, cond):
     if not cond:
         raise AssertionError(name)
     passed += 1
-    print(f"PASS  {name}")
+    print(f"PASS {name}")
 
 
 def post(url, data):
@@ -37,7 +37,6 @@ def post(url, data):
 
 reset_database(engine)
 
-# ---- every page renders
 for url in ["/", "/users", "/users/new", "/users/1/edit", "/conferences", "/tracks", "/sessions",
             "/sessions/new", "/sessions/1/edit", "/papers", "/papers/new", "/papers/1",
             "/papers/1/edit", "/reviews", "/reviews/new", "/reviews/1/edit"]:
@@ -47,8 +46,7 @@ for url in ["/", "/users", "/users/new", "/users/1/edit", "/conferences", "/trac
 review = {"overall_score": "4", "recommendation": "accept", "comments_for_authors": "ok",
           "confidential_comments": "", "submitted_on": "2026-07-01"}
 
-# ---- Required check 1: self-review prevention
-r = post("/reviews/new", {**review, "paper_id": "1", "reviewer_id": "1"})   # Arman authored paper 1
+r = post("/reviews/new", {**review, "paper_id": "1", "reviewer_id": "1"})  # Arman authored paper 1
 check("Self-review rejected when saving a review", b"Self-review rejected" in r.data
       and scalar("SELECT COUNT(*) FROM review WHERE paper_id=1 AND reviewer_id=1") == 0)
 r = post("/reviews/1/edit", {**review, "paper_id": "1", "reviewer_id": "1"})
@@ -63,10 +61,9 @@ check("Second review by same reviewer rejected (UNIQUE)", b"already submitted a 
 r = post("/reviews/new", {**review, "paper_id": "4", "reviewer_id": "4", "overall_score": "7"})
 check("Score outside 1..5 rejected (CHECK)", b"integer from 1 to 5" in r.data)
 
-# ---- Required check 2: session assignment
 paper2 = {"track_id": "1", "title": "Index Selection for Hybrid Transactional and Analytical Workloads",
           "abstract": "x", "submission_date": "2026-04-15", "status": "accepted", "keywords": "HTAP"}
-r = post("/papers/2/edit", {**paper2, "session_id": "3"})                    # session of conference 2
+r = post("/papers/2/edit", {**paper2, "session_id": "3"})  # session of conference 2
 check("Assigning paper to a session of another conference rejected",
       b"only be scheduled in a session of its own conference" in r.data
       and scalar("SELECT session_id FROM paper WHERE paper_id=2") is None)
@@ -84,7 +81,6 @@ r = post("/sessions/1/edit", {"conference_id": "2", "title": "Query Optimization
 check("Moving a session with assigned papers to another conference rejected",
       b"Cannot move this session" in r.data and scalar("SELECT conference_id FROM session WHERE session_id=1") == 1)
 
-# ---- other rules
 r = post("/users/new", {"name": "N", "surname": "S", "email": "n@example.com", "affiliation": "A",
                         "country": "KZ", "contact_phone": "1"})
 check("User without a role rejected", b"author, a reviewer, or both" in r.data)

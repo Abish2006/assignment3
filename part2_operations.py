@@ -1,19 +1,12 @@
-"""Part 2 - SQL operations through Python 3 and SQLAlchemy 2.x (PostgreSQL).
+"""Part 2: SQL operations through Python and SQLAlchemy.
 
-Usage:
-    export DATABASE_URL=postgresql+psycopg2://user:password@host:5432/confdb
-    python part2_operations.py | tee output/part2_output.txt
+Usage: python part2_operations.py (set DATABASE_URL first)
 
-Every task is labelled with its number. For each one the program prints the SQL
-statement, the bound parameter values and the result.
-
-  * Tasks 1 and 2 create the schema and load the seed data (committed).
-  * Every update/delete (tasks 3 and 4) runs in its own transaction, prints the
-    before and after state, and then ROLLS BACK, so each mutation, query and
-    view demonstration runs against the original seed dataset.
-  * Task 8 creates the view accepted_paper_schedule (committed) and queries it.
-
-To restore the initial dataset at any time:  python setup_db.py
+Each task prints its number, the SQL, the bound parameters and the result.
+Tasks 1 and 2 create the schema and load the seed data. The updates and deletes
+(tasks 3 and 4) print the state before and after and then roll back, so every
+task runs on the original seed data. Task 8 creates the view and queries it.
+Run python setup_db.py to restore the initial dataset.
 """
 import decimal
 import datetime
@@ -30,7 +23,7 @@ TABLES = [
 ]
 
 
-# ------------------------------------------------------------------ helpers
+# helpers
 def banner(label):
     print("\n" + "=" * 100)
     print(label)
@@ -87,7 +80,7 @@ def table_counts(conn, tables=TABLES, caption="Row count of every table"):
     return run(conn, sql, caption=caption)
 
 
-# ------------------------------------------------------------------ 1 and 2
+# 1 and 2
 def task_1_create(engine):
     banner("TASK 1 - CREATE STATEMENTS (sql/schema.sql executed through SQLAlchemy)")
     script = read_sql("schema.sql")
@@ -100,24 +93,24 @@ def task_1_create(engine):
     with engine.connect() as conn:
         run(conn, """
 SELECT tc.table_name,
-       COUNT(*) FILTER (WHERE tc.constraint_type = 'PRIMARY KEY') AS pk,
-       COUNT(*) FILTER (WHERE tc.constraint_type = 'FOREIGN KEY') AS fk,
-       COUNT(*) FILTER (WHERE tc.constraint_type = 'UNIQUE')      AS uniq,
-       COUNT(*) FILTER (WHERE tc.constraint_type = 'CHECK'
-                          AND tc.constraint_name NOT LIKE '%_not_null') AS checks
-FROM   information_schema.table_constraints tc
-WHERE  tc.table_schema = 'public'
-GROUP  BY tc.table_name
-ORDER  BY tc.table_name""", caption="Created tables and their declared constraints")
+    COUNT(*) FILTER (WHERE tc.constraint_type = 'PRIMARY KEY') AS pk,
+    COUNT(*) FILTER (WHERE tc.constraint_type = 'FOREIGN KEY') AS fk,
+    COUNT(*) FILTER (WHERE tc.constraint_type = 'UNIQUE') AS uniq,
+    COUNT(*) FILTER (WHERE tc.constraint_type = 'CHECK'
+        AND tc.constraint_name NOT LIKE '%_not_null') AS checks
+FROM information_schema.table_constraints tc
+WHERE tc.table_schema = 'public'
+GROUP BY tc.table_name
+ORDER BY tc.table_name""", caption="Created tables and their declared constraints")
         run(conn, """
 SELECT conrelid::regclass AS table_name, conname AS constraint_name,
-       pg_get_constraintdef(oid) AS definition
-FROM   pg_constraint
-WHERE  connamespace = 'public'::regnamespace AND contype IN ('c', 'u')
-ORDER  BY conrelid::regclass::text, conname""", caption="CHECK and UNIQUE constraints")
+    pg_get_constraintdef(oid) AS definition
+FROM pg_constraint
+WHERE connamespace = 'public'::regnamespace AND contype IN ('c', 'u')
+ORDER BY conrelid::regclass::text, conname""", caption="CHECK and UNIQUE constraints")
         run(conn, """
 SELECT indexname, indexdef FROM pg_indexes
-WHERE  schemaname = 'public' AND indexname = 'uq_authorship_one_corresponding'""",
+WHERE schemaname = 'public' AND indexname = 'uq_authorship_one_corresponding'""",
             caption="Partial unique index: at most one corresponding author per paper")
 
 
@@ -131,10 +124,10 @@ def task_2_insert(engine):
         run_script(conn, seed)
     with engine.connect() as conn:
         table_counts(conn)
-    print("\nRestore this initial dataset at any time with:  python setup_db.py")
+    print("\nRestore this initial dataset at any time with: python setup_db.py")
 
 
-# ------------------------------------------------------------------ 3 Update
+# 3 Update
 def task_3_1(engine):
     banner("TASK 3.1 - Update phone number of Arman Armanov (identified by email)")
     p = Q.DEFAULT_PARAMS["3.1"]
@@ -156,27 +149,27 @@ def task_3_2(engine):
         trans = conn.begin()
         run(conn, check, caption="BEFORE")
         run(conn, Q.UPDATE_REVIEW_DEADLINES, p, caption="UPDATE (single conditional statement)")
-        run(conn, check, caption="AFTER  (Astana: +7 days, other cities: +3 days)")
+        run(conn, check, caption="AFTER (Astana: +7 days, other cities: +3 days)")
         trans.rollback()
         print("\nTransaction rolled back - seed data restored.")
 
 
-# ------------------------------------------------------------------ 4 Delete
+# 4 Delete
 def task_4_1(engine):
     banner("TASK 4.1 - Delete withdrawn papers whose corresponding author is Amina Aminova")
     p = Q.DEFAULT_PARAMS["4.1"]
     target = """
 SELECT p.paper_id, p.title, p.status, a.is_corresponding
-FROM   paper p
-JOIN   authorship a ON a.paper_id = p.paper_id
-JOIN   app_user   u ON u.user_id = a.author_id
-WHERE  u.email = :email
-ORDER  BY p.paper_id"""
+FROM paper p
+JOIN authorship a ON a.paper_id = p.paper_id
+JOIN app_user u ON u.user_id = a.author_id
+WHERE u.email = :email
+ORDER BY p.paper_id"""
     dependents = """
-SELECT 'authorship' AS child_table, COUNT(*) AS rows_for_papers_6_7 FROM authorship    WHERE paper_id = ANY(:ids)
+SELECT 'authorship' AS child_table, COUNT(*) AS rows_for_papers_6_7 FROM authorship WHERE paper_id = ANY(:ids)
 UNION ALL SELECT 'paper_keyword', COUNT(*) FROM paper_keyword WHERE paper_id = ANY(:ids)
 UNION ALL SELECT 'paper_version', COUNT(*) FROM paper_version WHERE paper_id = ANY(:ids)
-UNION ALL SELECT 'review',        COUNT(*) FROM review        WHERE paper_id = ANY(:ids)"""
+UNION ALL SELECT 'review', COUNT(*) FROM review WHERE paper_id = ANY(:ids)"""
     keep_tables = ["app_user", "conference", "track", "paper", "paper_keyword",
                    "authorship", "paper_version", "review"]
     with engine.connect() as conn:
@@ -201,10 +194,10 @@ def task_4_2(engine):
     p = Q.DEFAULT_PARAMS["4.2"]
     check = """
 SELECT s.session_id, s.title, c.conference_id, c.city,
-       (SELECT COUNT(*) FROM paper p WHERE p.session_id = s.session_id) AS paper_count
-FROM   session s
-JOIN   conference c ON c.conference_id = s.conference_id
-ORDER  BY s.session_id"""
+    (SELECT COUNT(*) FROM paper p WHERE p.session_id = s.session_id) AS paper_count
+FROM session s
+JOIN conference c ON c.conference_id = s.conference_id
+ORDER BY s.session_id"""
     with engine.connect() as conn:
         trans = conn.begin()
         run(conn, check, caption="BEFORE (sessions 2 and 5 are empty and in Astana)")
@@ -216,7 +209,7 @@ ORDER  BY s.session_id"""
         print("\nTransaction rolled back - seed data restored.")
 
 
-# ------------------------------------------------------------------ 5-7 Queries
+# 5-7 Queries
 def run_query(engine, label, sql, params=None, note=None):
     banner(label)
     if note:
@@ -249,7 +242,7 @@ def task_5_6_7(engine):
               note="Rate = 100.0 * accepted / (accepted + rejected); NULL when there are none.")
 
 
-# ------------------------------------------------------------------ 8 View
+# 8 View
 def task_8_view(engine):
     banner("TASK 8 - VIEW accepted_paper_schedule")
     ddl = read_sql("view.sql")
@@ -262,12 +255,12 @@ def task_8_view(engine):
         run(conn, Q.Q8_VIEW_SCHEDULE, caption="Query the view")
         run(conn, """
 SELECT p.paper_id, p.title, p.session_id
-FROM   paper p
-WHERE  p.status = 'accepted' AND p.session_id IS NULL""",
+FROM paper p
+WHERE p.status = 'accepted' AND p.session_id IS NULL""",
             caption="Check: accepted paper(s) without a session - these do NOT appear in the view")
         run(conn, """
 SELECT table_name, table_type FROM information_schema.tables
-WHERE  table_schema = 'public' AND table_name = 'accepted_paper_schedule'""",
+WHERE table_schema = 'public' AND table_name = 'accepted_paper_schedule'""",
             caption="Check: stored as a VIEW, not as a table")
 
 
@@ -277,9 +270,9 @@ def verify_seed_restored(engine):
         table_counts(conn)
         run(conn, """
 SELECT (SELECT contact_phone FROM app_user WHERE email = 'arman.armanov@example.com') AS arman_phone,
-       (SELECT review_deadline FROM conference WHERE conference_id = 1)               AS conf1_review_deadline,
-       (SELECT COUNT(*) FROM paper WHERE status = 'withdrawn')                         AS withdrawn_papers,
-       (SELECT COUNT(*) FROM session)                                                  AS sessions""")
+    (SELECT review_deadline FROM conference WHERE conference_id = 1) AS conf1_review_deadline,
+    (SELECT COUNT(*) FROM paper WHERE status = 'withdrawn') AS withdrawn_papers,
+       (SELECT COUNT(*) FROM session) AS sessions""")
 
 
 def main():

@@ -12,7 +12,7 @@ CSCI 341 Database Systems, Assignment 3 (Fall 2026). It is built with PostgreSQL
 
 Shared code: `db_config.py` holds the connection settings and the reset helper. `setup_db.py` rebuilds and reseeds the database.
 
-**Deployed application:** `<paste the Render URL here after deployment>`
+**Deployed application:** https://conference-admin-wi8v.onrender.com/
 
 ---
 
