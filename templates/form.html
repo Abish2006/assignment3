@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<form method="post" class="stack card">
+  {% for f in fields %}
+    {% set v = values.get(f.name) %}
+    {% if f.type == 'checkbox' %}
+      <label><input type="checkbox" name="{{ f.name }}" value="1" {% if v %}checked{% endif %}> {{ f.label }}</label>
+    {% else %}
+      <label for="{{ f.name }}">{{ f.label }}{% if f.required %} *{% endif %}</label>
+      {% if f.type in ('textarea', 'labels') %}
+        <textarea id="{{ f.name }}" name="{{ f.name }}" {% if f.required %}required{% endif %}>{{ v if v is not none }}</textarea>
+      {% elif f.type == 'select' %}
+        <select id="{{ f.name }}" name="{{ f.name }}" {% if f.required %}required{% endif %}>
+          <option value="">{{ '— select —' if f.required else '— none —' }}</option>
+          {% for val, lab in f.options %}
+            <option value="{{ val }}" {% if v is not none and v|string == val|string %}selected{% endif %}>{{ lab }}</option>
+          {% endfor %}
+        </select>
+      {% elif f.type == 'checklist' %}
+        {% set chosen = (v or [])|map('string')|list %}
+        <div class="checklist">
+          {% for val, lab in f.options %}
+            <label><input type="checkbox" name="{{ f.name }}" value="{{ val }}" {% if val|string in chosen %}checked{% endif %}> {{ lab }}</label>
+          {% endfor %}
+        </div>
+      {% else %}
+        <input id="{{ f.name }}" type="{{ f.type }}" name="{{ f.name }}" value="{{ v if v is not none }}"
+               {% if f.required %}required{% endif %}
+               {% if f.min is defined %}min="{{ f.min }}"{% endif %}
+               {% if f.max is defined %}max="{{ f.max }}"{% endif %}
+               {% if f.placeholder is defined %}placeholder="{{ f.placeholder }}"{% endif %}
+               {% if f.readonly is defined and f.readonly %}readonly{% endif %}>
+      {% endif %}
+    {% endif %}
+    {% if f.help %}<div class="help">{{ f.help }}</div>{% endif %}
+  {% endfor %}
+  <p style="margin-top:16px">
+    <button type="submit">Save</button>
+    <a class="btn secondary" href="{{ cancel_url }}">Cancel</a>
+  </p>
+</form>
+{% endblock %}

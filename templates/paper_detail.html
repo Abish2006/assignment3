@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Paper #{{ paper.paper_id }}{% endblock %}
+{% block content %}
+<h1>Paper #{{ paper.paper_id }}: {{ paper.title }}</h1>
+<div class="toolbar">
+  <a class="btn" href="{{ url_for('paper_edit', id=paper.paper_id) }}">Edit paper</a>
+  <a class="btn secondary" href="{{ url_for('review_new', paper_id=paper.paper_id) }}">+ Add review</a>
+  <a class="btn secondary" href="{{ url_for('papers') }}">Back to papers</a>
+</div>
+<div class="card">
+  <p><b>Status:</b> {{ paper.status }} &nbsp; <b>Submitted:</b> {{ paper.submission_date }}</p>
+  <p><b>Conference:</b> {{ paper.acronym }} (#{{ paper.conference_id }}) &nbsp; <b>Track:</b> {{ paper.track_name }}</p>
+  <p><b>Session:</b> {% if paper.session_id %}#{{ paper.session_id }} {{ paper.session_title }}{% else %}not assigned{% endif %}</p>
+  <p><b>Keywords:</b> {{ keywords|join(', ') }}</p>
+  <p><b>Abstract:</b> {{ paper.abstract }}</p>
+</div>
+
+<h2>Authors</h2>
+<table>
+  <tr><th>Position</th><th>Author</th><th>Email</th><th>Corresponding</th><th>Actions</th></tr>
+  {% for a in authors %}
+  <tr>
+    <td>
+      <form method="post" class="inline-form" action="{{ url_for('author_position', id=paper.paper_id, aid=a.author_id) }}">
+        <input type="number" name="author_position" min="1" value="{{ a.author_position }}">
+        <button class="secondary" type="submit">Set</button>
+      </form>
+    </td>
+    <td>{{ a.full_name }} (#{{ a.author_id }})</td>
+    <td>{{ a.email }}</td>
+    <td>{{ a.is_corresponding|cell }}</td>
+    <td class="actions">
+      {% if not a.is_corresponding %}
+      <form method="post" action="{{ url_for('author_corresponding', id=paper.paper_id, aid=a.author_id) }}">
+        <button class="secondary" type="submit">Make corresponding</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('author_remove', id=paper.paper_id, aid=a.author_id) }}"
+            onsubmit="return confirm('Remove this author?');">
+        <button class="danger" type="submit">Remove</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<form method="post" class="card inline-form" style="margin-top:8px" action="{{ url_for('author_add', id=paper.paper_id) }}">
+  <b>Add author:</b>
+  <select name="author_id" required>
+    <option value="">— select —</option>
+    {% for val, lab in author_options %}<option value="{{ val }}">{{ lab }}</option>{% endfor %}
+  </select>
+  position <input type="number" name="author_position" min="1" value="{{ next_pos }}" required>
+  <label><input type="checkbox" name="is_corresponding" value="1"> corresponding</label>
+  <button type="submit">Add</button>
+</form>
+
+<h2>Versions <span class="help">(current version = highest number)</span></h2>
+<table>
+  <tr><th>Version</th><th>File location</th><th>Uploaded</th><th>Note</th><th>Actions</th></tr>
+  {% for v in versions %}
+  <tr>
+    <td>{{ v.version_no }}{% if loop.first %} (current){% endif %}</td>
+    <td>{{ v.file_location }}</td><td>{{ v.uploaded_at|cell }}</td><td>{{ v.note|cell }}</td>
+    <td class="actions">
+      <a class="btn secondary" href="{{ url_for('version_edit', id=paper.paper_id, v=v.version_no) }}">Edit</a>
+      <form method="post" action="{{ url_for('version_delete', id=paper.paper_id, v=v.version_no) }}"
+            onsubmit="return confirm('Delete this version?');">
+        <button class="danger" type="submit">Delete</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<form method="post" class="card stack" style="margin-top:8px" action="{{ url_for('version_add', id=paper.paper_id) }}">
+  <b>Add version</b>
+  <label>Version number *</label><input type="number" name="version_no" min="1" value="{{ next_ver }}" required>
+  <label>File location *</label><input type="text" name="file_location" required
+         value="/papers/P{{ '%04d' % paper.paper_id }}/v{{ next_ver }}.pdf">
+  <label>Upload date and time *</label><input type="datetime-local" name="uploaded_at" value="{{ now }}" required>
+  <label>Note (optional)</label><input type="text" name="note">
+  <p><button type="submit">Add version</button></p>
+</form>
+
+<h2>Reviews</h2>
+<table>
+  <tr><th>ID</th><th>Reviewer</th><th>Score</th><th>Recommendation</th><th>Submitted</th><th></th></tr>
+  {% for r in reviews %}
+  <tr><td>{{ r.review_id }}</td><td>{{ r.reviewer }}</td><td>{{ r.overall_score }}</td>
+      <td>{{ r.recommendation }}</td><td>{{ r.submitted_on }}</td>
+      <td><a class="btn secondary" href="{{ url_for('review_edit', rid=r.review_id) }}">Edit</a></td></tr>
+  {% else %}
+  <tr><td colspan="6">No reviews yet.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

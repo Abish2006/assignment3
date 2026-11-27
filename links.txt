@@ -1,0 +1,10 @@
+CSCI 341 Assignment 3
+
+Video (Google Drive, access set to "anyone with the link can view"):
+[FILL IN: video URL]
+
+Deployed application:
+[FILL IN: application URL]
+
+Demo account credentials:
+None required (the application has no login).

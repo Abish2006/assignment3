@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="toolbar">
+  {% if new_url %}<a class="btn" href="{{ new_url }}">+ New</a>{% endif %}
+  <span class="help">{{ rows|length }} row(s)</span>
+</div>
+<table>
+  <tr>{% for key, label in columns %}<th>{{ label }}</th>{% endfor %}{% if edit_endpoint %}<th>Actions</th>{% endif %}</tr>
+  {% for r in rows %}
+  <tr>
+    {% for key, label in columns %}<td>{{ r[key]|cell }}</td>{% endfor %}
+    {% if edit_endpoint %}
+    <td class="actions">
+      {% if view_endpoint %}<a class="btn secondary" href="{{ record_url(view_endpoint, r[id_key]) }}">Open</a>{% endif %}
+      <a class="btn secondary" href="{{ record_url(edit_endpoint, r[id_key]) }}">Edit</a>
+      <form method="post" action="{{ record_url(delete_endpoint, r[id_key]) }}"
+            onsubmit="return confirm('Delete this record?');">
+        <button class="danger" type="submit">Delete</button>
+      </form>
+    </td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Dashboard</h1>
+<div class="card">
+  Administrative interface for the research conference and paper review database.
+  Create, view, update and delete <b>users</b>, <b>papers</b> (authors, keywords and versions on the paper page),
+  <b>reviews</b> and <b>sessions</b>. Conferences and tracks are read-only.
+</div>
+<h2>Row counts</h2>
+<table style="max-width: 420px">
+  <tr><th>Table</th><th>Rows</th></tr>
+  {% for r in counts %}<tr><td>{{ r.table_name }}</td><td>{{ r.row_count }}</td></tr>{% endfor %}
+</table>
+{% endblock %}
